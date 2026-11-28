@@ -14,6 +14,15 @@ module ActiveAdminFilterExtensions
       ActiveAdmin.importmap.draw(root.join("config", "importmap.rb"))
     end
 
+    # The import map resolves every pin, and Sprockets raises for a file outside the precompile
+    # list. Propshaft has no such list.
+    initializer "active_admin_filter_extensions.precompile", group: :all do |app|
+      next unless ActiveAdminFilterExtensions.aa_v4? && app.config.respond_to?(:assets)
+
+      precompile = app.config.assets.precompile
+      precompile << "#{JAVASCRIPT_MODULE}.js" if precompile.is_a?(Array)
+    end
+
     # javascript_modules is pending upstream (activeadmin/activeadmin#9148).
     config.after_initialize do
       if ActiveAdmin.application.respond_to?(:javascript_modules)

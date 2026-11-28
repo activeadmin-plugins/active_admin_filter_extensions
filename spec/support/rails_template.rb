@@ -657,7 +657,8 @@ file "app/admin/posts.rb", <<~RUBY
     ActiveAdmin.register Post, as: "PredicatePost" do
       # None and Present as predicates, in the dropdown of a :string and of a :numeric filter.
       filter :title, extensions: { none: true, present: { label: "Any title", class: "font-bold" } }
-      filter :position, as: :numeric, extensions: { none: "No position", present: true }
+      # min: is the host's own: a held box must not fail it.
+      filter :position, as: :numeric, min: 10, extensions: { none: "No position", present: true }
     end
 
     ActiveAdmin.register Post, as: "PolicedPredicatePost" do

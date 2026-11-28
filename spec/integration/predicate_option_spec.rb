@@ -208,6 +208,19 @@ RSpec.describe "the None and Present predicates", type: :feature do
       expect(page).to have_css("#q_position_input input", visible: :hidden)
     end
 
+    # A browser that restores the form on Back sets the select and fires no change event.
+    it "names the box after a predicate set without a change event" do
+      visit "/admin/predicate_posts?q%5Btitle_cont%5D=x"
+      page.execute_script(<<~JS)
+        var select = document.querySelector("#q_title_input select");
+        select.value = "title_blank";
+        window.ActiveAdminFilterExtensions.sync(document);
+      JS
+      click_button "Filter"
+
+      expect(query_of(page.current_url)["q"]).to eq("title_blank" => "1")
+    end
+
     it "keeps a restored predicate through the next submit" do
       visit "/admin/predicate_posts?q%5Btitle_blank%5D=1"
       choose_predicate(:position, "Present")

@@ -4,7 +4,8 @@
 // A None or Present choice in a filter's predicate dropdown has nothing to type, and Active
 // Admin does not submit an empty box. So the box of such a predicate holds "1" - what the
 // predicate is answered with - and is hidden. Active Admin's own handler renames the box after
-// the predicate; this one only fills and hides it, so the order the two run in does not matter.
+// the predicate; this one does too, as a page the browser restores fires no change event. A held
+// box turns type="hidden", so the host's min, max or pattern cannot block the submit.
 (function () {
   if (window.ActiveAdminFilterExtensions) { return; }
 
@@ -20,34 +21,32 @@
   }
 
   function syncSelect(select) {
+    if (!select.querySelector(PREDICATE)) { return; }
     var box = boxOf(select);
     if (!box) { return; }
 
+    if (select.value) { box.name = "q[" + select.value + "]"; }
     var option = select.options[select.selectedIndex];
     if (option && option.matches(PREDICATE)) {
+      if (!box.hasAttribute(HELD)) { box.setAttribute(HELD, box.type); }
+      box.type = "hidden";
       box.value = "1";
-      box.style.display = "none";
-      box.setAttribute(HELD, "");
     } else if (box.hasAttribute(HELD)) {
+      box.type = box.getAttribute(HELD) || "text";
       box.value = "";
-      box.style.display = "";
       box.removeAttribute(HELD);
     }
   }
 
   function sync(root) {
     var scope = root && root.querySelectorAll ? root : document;
-    Array.prototype.forEach.call(scope.querySelectorAll("select"), function (select) {
-      if (select.querySelector(PREDICATE)) { syncSelect(select); }
-    });
+    Array.prototype.forEach.call(scope.querySelectorAll("select"), syncSelect);
   }
 
   // Delegated, so a form rendered after this script ran is covered too.
   document.addEventListener("change", function (event) {
     var select = event.target;
-    if (select && select.matches && select.matches("select") && select.querySelector(PREDICATE)) {
-      syncSelect(select);
-    }
+    if (select && select.matches && select.matches("select")) { syncSelect(select); }
   });
 
   // In the capture phase, ahead of Active Admin's handler that disables the empty fields: a

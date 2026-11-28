@@ -45,6 +45,8 @@ module ActiveAdminFilterExtensions
     # @param keys [Array<String>] the search keys whose select carries the options
     # @return [Hash] the search values, every marker under `keys` turned into its condition
     def self.search_params(params, keys, none, present = nil)
+      # rewrite merges the String key "g"; a Symbol :g would sit beside it.
+      params = params.transform_keys(&:to_s) if params.is_a?(Hash)
       markers = { none: none, present: present }.compact
       rewrite(params, keys.to_h { |key| [key.to_s, markers] })
     end
