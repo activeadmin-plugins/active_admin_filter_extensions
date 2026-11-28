@@ -8,7 +8,7 @@ File.write("app/assets/config/manifest.js", "//= link_tree ../images\n")
 
 # One column per filter input type, so every input can be exercised against a real index.
 # account_id is a plain nullable column rather than a reference: a post without an account is
-# what the None option filters for.
+# what the None option filters for, and what the Present option leaves out.
 generate :model,
          "post title:string body:text status:string position:integer " \
          "published_date:date starred:boolean account_id:integer --force"
@@ -633,15 +633,52 @@ file "app/admin/posts.rb", <<~RUBY
     end
 
     ActiveAdmin.register Post, as: "BananaNonePost" do
-      # A :string filter has no option to add - the suite proves that raises.
+      # A :string filter named after a predicate has no dropdown to add to - the suite proves
+      # that raises.
       filter :title_cont, as: :string, extensions: { none: true }
     end
 
+    ActiveAdmin.register Post, as: "PresentPost" do
+      # The Present option: after None on a single and on a multiple select, and on its own.
+      # The Hash form adds the classes the application styles the option with.
+      filter :account, as: :select, collection: proc { Account.order(:name) },
+                       extensions: { none: { label: "No account", class: "text-red-700 italic" },
+                                     present: true }
+      filter :status, as: :select, multiple: true, collection: %w[draft published],
+                      extensions: { none: true, present: "Any status" }
+      filter :position, as: :select, collection: [1, 20], extensions: { present: { class: "font-bold" } }
+    end
+
+    ActiveAdmin.register Post, as: "BananaPresentPost" do
+      # Check boxes are neither a select nor a predicate dropdown - the suite proves that raises.
+      filter :status, as: :check_boxes, collection: %w[draft published], extensions: { present: true }
+    end
+
+    ActiveAdmin.register Post, as: "PredicatePost" do
+      # None and Present as predicates, in the dropdown of a :string and of a :numeric filter.
+      filter :title, extensions: { none: true, present: { label: "Any title", class: "font-bold" } }
+      filter :position, as: :numeric, extensions: { none: "No position", present: true }
+    end
+
+    ActiveAdmin.register Post, as: "PolicedPredicatePost" do
+      # The None predicate beside the filter's other extensions: it answers required:, and it
+      # is no text for validate: to judge.
+      filter :title, extensions: { none: true, required: true, default: "acme",
+                                   validate: ->(value) { "Title filter is too short." if value.size < 3 } }
+    end
+
+    ActiveAdmin.register Post, as: "BananaMarkerHashPost" do
+      # The Hash form takes label: and class: - anything else is a typo, and raises.
+      filter :account, as: :select, collection: proc { Account.order(:name) },
+                       extensions: { none: { text: "No account" } }
+    end
+
     ActiveAdmin.register Post, as: "RequiredNonePost" do
-      # "Without an account" is an answer to a required filter, not its absence.
+      # "Without an account" and "with any account" are answers to a required filter, not its
+      # absence.
       filter :title_cont, as: :string
       filter :account, as: :select, collection: proc { Account.order(:name) },
-                       extensions: { none: true, required: true,
+                       extensions: { none: true, present: true, required: true,
                                      default: -> { Account.find_by(name: "Acme")&.id } }
     end
 
@@ -652,12 +689,12 @@ file "app/admin/posts.rb", <<~RUBY
     end
 
     ActiveAdmin.register Post, as: "PolicedNonePost" do
-      # Value policies beside the None option: the sentinel is not a value the admin typed, so
-      # neither policy is handed it - :digits would empty it, :integer would refuse it.
+      # Value policies beside the None and Present options: a marker is not a value the admin
+      # typed, so neither policy is handed it - :digits would empty it, :integer would refuse it.
       filter :account, as: :select, collection: proc { Account.order(:name) },
-                       extensions: { none: true, validate: :integer }
+                       extensions: { none: true, present: true, validate: :integer }
       filter :position, as: :select, multiple: true, collection: [1, 20],
-                        extensions: { none: true, sanitize: :digits, validate: :integer }
+                        extensions: { none: true, present: true, sanitize: :digits, validate: :integer }
     end
 
     ActiveAdmin.register Post, as: "CollidingNoticePost" do
@@ -684,6 +721,20 @@ file "app/admin/posts.rb", <<~RUBY
       end
     end
   RUBY
+
+# The gem's script, the way the README installs it: imported from Active Admin 4's import map
+# in the layout's head, required from Active Admin 3's Sprockets manifest.
+if Gem.loaded_specs["activeadmin"].version >= Gem::Version.new("4.0.0.beta1")
+  html_head = File.join(Gem.loaded_specs["activeadmin"].full_gem_path,
+                        "app/views/active_admin/_html_head.html.erb")
+  file "app/views/active_admin/_html_head.html.erb", File.read(html_head) + <<~ERB
+    <%= javascript_import_module_tag "active_admin_filter_extensions" %>
+  ERB
+else
+  inject_into_file "app/assets/javascripts/active_admin.js",
+                   "\n//= require active_admin_filter_extensions",
+                   after: "//= require active_admin/base"
+end
 
 # Active Admin 4's flash partial renders only :error, :alert and :notice, with no class per key.
 # An app that moves the notice to a key of its own renders that key itself, as this one does.
