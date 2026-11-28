@@ -76,12 +76,14 @@ module ActiveAdminFilterExtensions
     end
 
     # What the gem's script writes into the box of such a predicate, so that a form restored
-    # after the submit says the same before the script has run.
+    # after the submit says the same before the script has run. A false answer searches the
+    # opposite and is kept, or the next submit would reverse the search.
     def input_html_options
       items = options[MarkerOptions::PREDICATE_ITEMS]
       return super unless items&.key?(current_filter)
 
-      super.merge(value: "1")
+      html = super
+      ::Ransack::Constants::FALSE_VALUES.include?(html[:value]) ? html : html.merge(value: "1")
     end
   end
 

@@ -11,6 +11,8 @@
 
   var PREDICATE = "option[data-filter-extensions-predicate]";
   var HELD = "data-filter-extensions-held";
+  // Ransack's false values: a restored predicate answered with one searches the opposite.
+  var FALSE = /^(0|f|false|n|no|off)$/i;
 
   // The box Active Admin renames: the first input after the dropdown. A select widget may sit
   // between the two.
@@ -20,17 +22,20 @@
     return sibling;
   }
 
-  function syncSelect(select) {
+  // chosen: the admin just picked the predicate, so its answer is "1" whatever the box held.
+  function syncSelect(select, chosen) {
     if (!select.querySelector(PREDICATE)) { return; }
     var box = boxOf(select);
     if (!box) { return; }
 
-    if (select.value) { box.name = "q[" + select.value + "]"; }
+    var name = "q[" + select.value + "]";
+    var restored = !chosen && box.name === name && FALSE.test(box.value);
+    if (select.value) { box.name = name; }
     var option = select.options[select.selectedIndex];
     if (option && option.matches(PREDICATE)) {
       if (!box.hasAttribute(HELD)) { box.setAttribute(HELD, box.type); }
       box.type = "hidden";
-      box.value = "1";
+      if (!restored) { box.value = "1"; }
     } else if (box.hasAttribute(HELD)) {
       box.type = box.getAttribute(HELD) || "text";
       box.value = "";
@@ -40,13 +45,13 @@
 
   function sync(root) {
     var scope = root && root.querySelectorAll ? root : document;
-    Array.prototype.forEach.call(scope.querySelectorAll("select"), syncSelect);
+    Array.prototype.forEach.call(scope.querySelectorAll("select"), function (select) { syncSelect(select, false); });
   }
 
   // Delegated, so a form rendered after this script ran is covered too.
   document.addEventListener("change", function (event) {
     var select = event.target;
-    if (select && select.matches && select.matches("select")) { syncSelect(select); }
+    if (select && select.matches && select.matches("select")) { syncSelect(select, true); }
   });
 
   // In the capture phase, ahead of Active Admin's handler that disables the empty fields: a

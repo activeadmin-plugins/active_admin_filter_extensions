@@ -221,6 +221,24 @@ RSpec.describe "the None and Present predicates", type: :feature do
       expect(query_of(page.current_url)["q"]).to eq("title_blank" => "1")
     end
 
+    # Active Admin 3 does not restore a false answer, so it is dropped; neither version may
+    # turn it into the opposite search.
+    it "never turns a false answer into 1" do
+      visit "/admin/predicate_posts?q%5Btitle_blank%5D=0"
+      click_button "Filter"
+
+      expect(query_of(page.current_url).dig("q", "title_blank")).not_to eq("1")
+    end
+
+    it "answers a predicate picked over a false answer with 1" do
+      visit "/admin/predicate_posts?q%5Btitle_blank%5D=0"
+      choose_predicate(:title, "Any title")
+      choose_predicate(:title, "None")
+      click_button "Filter"
+
+      expect(query_of(page.current_url)["q"]).to eq("title_blank" => "1")
+    end
+
     it "keeps a restored predicate through the next submit" do
       visit "/admin/predicate_posts?q%5Btitle_blank%5D=1"
       choose_predicate(:position, "Present")
