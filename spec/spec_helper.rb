@@ -11,6 +11,7 @@ require "active_admin_filter_extensions/filter_options"
 require "active_admin_filter_extensions/search_keys"
 require "active_admin_filter_extensions/required_filters"
 require "active_admin_filter_extensions/filter_defaults"
+require "active_admin_filter_extensions/marker_options"
 require "active_admin_filter_extensions/policies"
 
 # `DataAccess` only needs `params`, `active_admin_config` and something that answers `ransack`.
@@ -64,6 +65,7 @@ class FakeController
   include ActiveAdminFilterExtensions::SearchKeys
   include ActiveAdminFilterExtensions::RequiredFilters
   include ActiveAdminFilterExtensions::FilterDefaults
+  include ActiveAdminFilterExtensions::MarkerOptions
 end
 
 RSpec.configure do |config|

@@ -199,20 +199,26 @@ module ActiveAdminFilterExtensions
       validator = options[:validate]
       return unless sanitizer || validator
 
+      # A boolean predicate the filter does not derive itself goes unpoliced when submitted
+      # (#sibling_predicate_keys), so as a default it is not judged either.
+      declared = policy_search_keys(attribute, options).map(&:to_s)
       keys.each do |key|
         value = result[key]
         next if value.nil?
+        next if boolean_predicate?(key) && !declared.include?(key.to_s)
+
+        exempt = policy_exempt_markers(attribute, options, key)
 
         # Judged the way the URL will say it: a scalar as the String it becomes, an Array
         # element by element - the shape a multi-valued input submits.
         if sanitizer
           resolved = Policies::Sanitizers.resolve(sanitizer)
-          result[key] = sanitize_default_value(attribute, resolved, value)
+          result[key] = sanitize_default_value(attribute, resolved, value, exempt)
         end
         next unless validator
 
         resolved_validator = Policies::Validators.resolve(validator)
-        next unless default_value_strings(result[key])
+        next unless (default_value_strings(result[key]) - exempt)
                     .any? { |string| ::MethodOrProcHelper.render_in_context(self, resolved_validator, string) }
 
         raise ArgumentError,
@@ -233,9 +239,9 @@ module ActiveAdminFilterExtensions
       Array.wrap(value).map(&:to_s).reject(&:blank?)
     end
 
-    def sanitize_default_value(attribute, sanitizer, value)
-      return value.map { |element| sanitize_default_value(attribute, sanitizer, element) } if value.is_a?(Array)
-      return value if value.is_a?(Enumerable)
+    def sanitize_default_value(attribute, sanitizer, value, exempt = [])
+      return value.map { |element| sanitize_default_value(attribute, sanitizer, element, exempt) } if value.is_a?(Array)
+      return value if value.is_a?(Enumerable) || exempt.include?(value)
 
       sanitized = ::MethodOrProcHelper.render_in_context(self, sanitizer, value.to_s.dup).to_s
       # The same fixpoint check submitted values face: without it the CSV searches the

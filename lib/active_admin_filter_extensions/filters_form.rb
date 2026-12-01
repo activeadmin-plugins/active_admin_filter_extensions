@@ -54,7 +54,89 @@ module ActiveAdminFilterExtensions
   # method, so that this gem carries no copy of a method body that belongs to Active Admin.
   module ViewHelper
     def active_admin_filters_form_for(search, filters, options = {})
-      super(search, filters.transform_values { |opts| FilterOptions.input_options(opts) }, options)
+      filters = filters.to_h do |attribute, opts|
+        # Asked of the controller only for a none: or present: filter - the helper exists on
+        # resource pages, and this method is also mixed into views that are not one.
+        opts = marker_filter_form_options(attribute, opts, search, self) if opts[:none] || opts[:present]
+        [attribute, FilterOptions.input_options(opts)]
+      end
+      super(search, filters, options)
+    end
+  end
+
+  # The predicate dropdown of a :string or :numeric filter that declares none: or present:.
+  # Active Admin labels every predicate with Ransack's translation - "Is blank" - and the box
+  # with the search's value, a "true". Prepended to both inputs.
+  module PredicateSelect
+    def filter_options
+      items = options[MarkerOptions::PREDICATE_ITEMS]
+      return super unless items
+
+      super.map { |item| items.fetch(item.last, item) }
+    end
+
+    # What the gem's script writes into the box of such a predicate, so that a form restored
+    # after the submit says the same before the script has run. A false answer searches the
+    # opposite and is kept, or the next submit would reverse the search.
+    def input_html_options
+      items = options[MarkerOptions::PREDICATE_ITEMS]
+      return super unless items&.key?(current_filter)
+
+      html = super
+      ::Ransack::Constants::FALSE_VALUES.include?(html[:value]) ? html : html.merge(value: "1")
+    end
+  end
+
+  # Current Filters lists the search's top-level conditions. A None option is a `_null` there,
+  # reading "is null 1", and a Present option a `_not_null` - and None beside other values is in
+  # an OR grouping, which is not listed at all. Prepended to ActiveAdmin::Filters::Active, the
+  # one class both versions list from.
+  module CurrentFilters
+    def initialize(resource, search)
+      super
+      labels = search.instance_variable_get(MarkerOptions::LABELS)
+      return if labels.blank?
+
+      filters.each { |filter| name_marker_filter(filter, labels[filter.condition.key]) }
+      search.base.groupings.each do |grouping|
+        marker = grouping.conditions.find { |condition| labels.key?(condition.key) }
+        next unless marker
+
+        (grouping.conditions - [marker]).each do |condition|
+          filters << name_marker_filter(build_filters([condition]).first, labels[marker.key])
+        end
+      end
+    end
+
+    private
+
+    def name_marker_filter(filter, label)
+      return filter unless label
+
+      filter.extend(MarkerActiveFilter).marker_label = label
+      filter
+    end
+  end
+
+  # One Current Filters entry of a None or Present option: "Account equals None" or "Title
+  # equals Present" for the condition alone, "Status in None and draft" for the values chosen
+  # beside None.
+  module MarkerActiveFilter
+    attr_writer :marker_label
+
+    def values
+      [@marker_label] + (marker_alone? ? [] : super.to_a)
+    end
+
+    def predicate_name
+      marker_alone? ? ::Ransack::Translate.predicate("eq") : super
+    end
+
+    private
+
+    # The option's own condition is answered by a boolean; the values beside None are not.
+    def marker_alone?
+      condition.predicate.type == :boolean
     end
   end
 

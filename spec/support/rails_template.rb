@@ -7,13 +7,17 @@ FileUtils.mkdir_p("app/assets/config")
 File.write("app/assets/config/manifest.js", "//= link_tree ../images\n")
 
 # One column per filter input type, so every input can be exercised against a real index.
+# account_id is a plain nullable column rather than a reference: a post without an account is
+# what the None option filters for, and what the Present option leaves out.
 generate :model,
          "post title:string body:text status:string position:integer " \
-         "published_date:date starred:boolean --force"
+         "published_date:date starred:boolean account_id:integer --force"
+generate :model, "account name:string --force"
 
 inject_into_file "app/models/post.rb",
+                 "  belongs_to :account, optional: true\n" \
                  "  def self.ransackable_attributes(auth_object = nil)\n" \
-                 "    %w[id title body status position published_date starred]\n" \
+                 "    %w[id title body status position published_date starred account_id]\n" \
                  "  end\n" \
                  "  def self.ransackable_associations(auth_object = nil)\n" \
                  "    []\n" \
@@ -620,6 +624,92 @@ file "app/admin/posts.rb", <<~RUBY
       filter :title
     end
 
+    ActiveAdmin.register Post, as: "NonePost" do
+      # The None option on a single and on a multiple select: a relation behind a Proc with the
+      # shipped label, an Array with the filter's own.
+      filter :account, as: :select, collection: proc { Account.order(:name) }, extensions: { none: true }
+      filter :status, as: :select, multiple: true, collection: %w[draft published],
+                      extensions: { none: "No status" }
+    end
+
+    ActiveAdmin.register Post, as: "BananaNonePost" do
+      # A :string filter named after a predicate has no dropdown to add to - the suite proves
+      # that raises.
+      filter :title_cont, as: :string, extensions: { none: true }
+    end
+
+    ActiveAdmin.register Post, as: "PresentPost" do
+      # The Present option: after None on a single and on a multiple select, and on its own.
+      # The Hash form adds the classes the application styles the option with.
+      filter :account, as: :select, collection: proc { Account.order(:name) },
+                       extensions: { none: { label: "No account", class: "text-red-700 italic" },
+                                     present: true }
+      filter :status, as: :select, multiple: true, collection: %w[draft published],
+                      extensions: { none: true, present: "Any status" }
+      filter :position, as: :select, collection: [1, 20], extensions: { present: { class: "font-bold" } }
+    end
+
+    ActiveAdmin.register Post, as: "BananaPresentPost" do
+      # Check boxes are neither a select nor a predicate dropdown - the suite proves that raises.
+      filter :status, as: :check_boxes, collection: %w[draft published], extensions: { present: true }
+    end
+
+    ActiveAdmin.register Post, as: "PredicatePost" do
+      # None and Present as predicates, in the dropdown of a :string and of a :numeric filter.
+      filter :title, extensions: { none: true, present: { label: "Any title", class: "font-bold" } }
+      # min: is the host's own: a held box must not fail it.
+      filter :position, as: :numeric, min: 10, extensions: { none: "No position", present: true }
+    end
+
+    ActiveAdmin.register Post, as: "PolicedPredicatePost" do
+      # The None predicate beside the filter's other extensions: it answers required:, and it
+      # is no text for validate: to judge.
+      filter :title, extensions: { none: true, required: true, default: "acme",
+                                   validate: ->(value) { "Title filter is too short." if value.size < 3 } }
+    end
+
+    ActiveAdmin.register Post, as: "DefaultPredicatePost" do
+      # A None predicate as the default: a submitted title_blank=1 skips validate: and
+      # sanitize:, and so does the default.
+      filter :title, extensions: { none: true, default: { blank: "1" }, sanitize: :digits,
+                                   validate: ->(value) { "Title filter is too short." if value.size < 3 } }
+    end
+
+    ActiveAdmin.register Post, as: "SelectTitlePost" do
+      # None and Present on a select over a string column, beside the dropdown of PredicatePost.
+      filter :title, as: :select, collection: ["john"], extensions: { none: true, present: true }
+    end
+
+    ActiveAdmin.register Post, as: "BananaMarkerHashPost" do
+      # The Hash form takes label: and class: - anything else is a typo, and raises.
+      filter :account, as: :select, collection: proc { Account.order(:name) },
+                       extensions: { none: { text: "No account" } }
+    end
+
+    ActiveAdmin.register Post, as: "RequiredNonePost" do
+      # "Without an account" and "with any account" are answers to a required filter, not its
+      # absence.
+      filter :title_cont, as: :string
+      filter :account, as: :select, collection: proc { Account.order(:name) },
+                       extensions: { none: true, present: true, required: true,
+                                     default: -> { Account.find_by(name: "Acme")&.id } }
+    end
+
+    ActiveAdmin.register Post, as: "DefaultNonePost" do
+      # The sentinel as the default: the index opens on the posts without an account.
+      filter :account, as: :select, collection: proc { Account.order(:name) },
+                       extensions: { none: true, default: -> { ActiveAdminFilterExtensions.none_value } }
+    end
+
+    ActiveAdmin.register Post, as: "PolicedNonePost" do
+      # Value policies beside the None and Present options: a marker is not a value the admin
+      # typed, so neither policy is handed it - :digits would empty it, :integer would refuse it.
+      filter :account, as: :select, collection: proc { Account.order(:name) },
+                       extensions: { none: true, present: true, validate: :integer }
+      filter :position, as: :select, multiple: true, collection: [1, 20],
+                        extensions: { none: true, present: true, sanitize: :digits, validate: :integer }
+    end
+
     ActiveAdmin.register Post, as: "CollidingNoticePost" do
       # The notice on its DEFAULT flash key - the same :notice a batch action writes. Both have
       # to coexist on the redirect: the arriving message wins, it names what just happened.
@@ -644,6 +734,20 @@ file "app/admin/posts.rb", <<~RUBY
       end
     end
   RUBY
+
+# The gem's script, the way the README installs it: imported from Active Admin 4's import map
+# in the layout's head, required from Active Admin 3's Sprockets manifest.
+if Gem.loaded_specs["activeadmin"].version >= Gem::Version.new("4.0.0.beta1")
+  html_head = File.join(Gem.loaded_specs["activeadmin"].full_gem_path,
+                        "app/views/active_admin/_html_head.html.erb")
+  file "app/views/active_admin/_html_head.html.erb", File.read(html_head) + <<~ERB
+    <%= javascript_import_module_tag "active_admin_filter_extensions" %>
+  ERB
+else
+  inject_into_file "app/assets/javascripts/active_admin.js",
+                   "\n//= require active_admin_filter_extensions",
+                   after: "//= require active_admin/base"
+end
 
 # Active Admin 4's flash partial renders only :error, :alert and :notice, with no class per key.
 # An app that moves the notice to a key of its own renders that key itself, as this one does.
