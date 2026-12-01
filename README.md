@@ -387,6 +387,17 @@ A string filter searches `_blank` and `_present`, so an empty string counts as n
 one searches `_null` and `_not_null`. These are Ransack's own predicates and the URL says them
 as they are searched: `q[title_blank]=1`. `required:` counts them as an answer, `sanitize:` and
 `validate:` are not handed the `1`, and the Current Filters panel reads "Title equals None".
+A default such as `default: { blank: "1" }` is not handed to them either.
+
+So the same string column splits differently on a select and in the dropdown. Ransack does not
+trim, so a value of only spaces counts as present:
+
+| `title` | Select None (`_null`) | Select Present (`_not_null`) | Dropdown None (`_blank`) | Dropdown Present (`_present`) |
+| --- | --- | --- | --- | --- |
+| `"john"` | | yes | | yes |
+| `""` | | yes | yes | |
+| `" "` | | yes | | yes |
+| `NULL` | yes | | yes | |
 
 Such a predicate has nothing to type, and Active Admin leaves an empty box out of the submit.
 The gem's script fills the box and hides it. Without the script the two predicates filter

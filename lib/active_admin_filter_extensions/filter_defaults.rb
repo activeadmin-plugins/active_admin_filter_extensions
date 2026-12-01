@@ -199,9 +199,13 @@ module ActiveAdminFilterExtensions
       validator = options[:validate]
       return unless sanitizer || validator
 
+      # A boolean predicate the filter does not derive itself goes unpoliced when submitted
+      # (#sibling_predicate_keys), so as a default it is not judged either.
+      declared = policy_search_keys(attribute, options).map(&:to_s)
       keys.each do |key|
         value = result[key]
         next if value.nil?
+        next if boolean_predicate?(key) && !declared.include?(key.to_s)
 
         exempt = policy_exempt_markers(attribute, options, key)
 

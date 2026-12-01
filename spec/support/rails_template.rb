@@ -668,6 +668,18 @@ file "app/admin/posts.rb", <<~RUBY
                                    validate: ->(value) { "Title filter is too short." if value.size < 3 } }
     end
 
+    ActiveAdmin.register Post, as: "DefaultPredicatePost" do
+      # A None predicate as the default: a submitted title_blank=1 skips validate: and
+      # sanitize:, and so does the default.
+      filter :title, extensions: { none: true, default: { blank: "1" }, sanitize: :digits,
+                                   validate: ->(value) { "Title filter is too short." if value.size < 3 } }
+    end
+
+    ActiveAdmin.register Post, as: "SelectTitlePost" do
+      # None and Present on a select over a string column, beside the dropdown of PredicatePost.
+      filter :title, as: :select, collection: ["john"], extensions: { none: true, present: true }
+    end
+
     ActiveAdmin.register Post, as: "BananaMarkerHashPost" do
       # The Hash form takes label: and class: - anything else is a typo, and raises.
       filter :account, as: :select, collection: proc { Account.order(:name) },
